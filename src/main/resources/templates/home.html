@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>SimpleChat</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.6.1/sockjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+</head>
+<body>
+    <label for="username">Enter your username: </label>
+    <input id="username">
+    <button onclick="connect()">Connect</button>
+    <br><br>
+    <input id="publicMessage" placeholder="Your public message: ">
+    <button id="sendPublicMessage" onclick="sendPublicMessage()">Send Public Message</button>
+    <br><br>
+    <input id="privateMessage" placeholder="Your private message: ">
+    <input id="receiver" placeholder="To: ">
+    <button id="sendPrivateMessage" onclick="sendPrivateMessage()">Send Private Message</button>
+
+    <ul id="messages"></ul>
+
+    <script>
+        let stompClient = null;
+
+        function connect() {
+            const username=document.getElementById("username").value;
+            const socket = new SockJS("/chat");
+            stompClient = Stomp.over(socket);
+
+            stompClient.connect({ login: username }, function (frame) {
+                console.log('Connected: ' + frame);
+
+                stompClient.subscribe('/topic/public', function (message) {
+                    showMessageInHtml('Public: ' + message.body);
+                });
+
+                stompClient.subscribe('/user/queue/private', function (message) {
+                    showMessageInHtml('Private: ' + message.body);
+                });
+            });
+        }
+
+        function sendPublicMessage(){
+            const publicMessage = document.getElementById('publicMessage').value;
+            stompClient.send("/app/public", {}, JSON.stringify(publicMessage));
+        }
+
+        function sendPrivateMessage(){
+            const privateMessage = document.getElementById('privateMessage').value;
+            const receiver = document.getElementById('receiver').value;
+            stompClient.send("/app/private", {}, JSON.stringify({ to: receiver, content: privateMessage }))
+        }
+
+        function showMessageInHtml(message) {
+            const li = document.createElement('li');
+            li.textContent = message;
+            document.getElementById('messages').appendChild(li);
+        }
+    </script>
+</body>
+</html>

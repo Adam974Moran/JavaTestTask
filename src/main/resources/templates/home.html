@@ -5,58 +5,152 @@
     <title>SimpleChat</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.6.1/sockjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            width: 100%;
+            margin: 0;
+        }
+        #topPanel {
+            border: 1px solid black;
+        }
+        #chatInterface {
+            border: 1px solid black;
+        }
+        #chatTopPanel{
+            border: 1px solid black;
+        }
+    </style>
 </head>
 <body>
-    <label for="username">Enter your username: </label>
-    <input id="username">
-    <button onclick="connect()">Connect</button>
-    <br><br>
-    <input id="publicMessage" placeholder="Your public message: ">
-    <button id="sendPublicMessage" onclick="sendPublicMessage()">Send Public Message</button>
-    <br><br>
-    <input id="privateMessage" placeholder="Your private message: ">
-    <input id="receiver" placeholder="To: ">
-    <button id="sendPrivateMessage" onclick="sendPrivateMessage()">Send Private Message</button>
+<div id="topPanel" style="padding: 10px;">
+    <p>Вы: <span id="you" th:text="${username}"></span></p>
+    <hr>
+    <label for="userSelect">Выберите пользователя:</label>
+    <select id="userSelect" name="selectedUser" onchange="openChat(this)">
+        <option value="">-- Выберите --</option>
+        <option th:each="user : ${otherUsers}" th:value="${user}" th:text="${user}"></option>
+    </select>
+</div>
+<div style="display: flex; flex: 1;">
+    <div th:if="${chatWith}" id="chatInterface" style="display: flex; flex-direction: column; width: 100%;">
+        <div id="chatTopPanel" style="display: flex; width: 100%">
+            <label id="secondUsername" th:text="${chatWith}" style="flex: 1; padding: 10px"></label>
+            <button id="exitChat" style="padding: 10px" onclick="exitChat()">X</button>
+        </div>
+        <div id="messagesContainer" style="overflow: auto; max-height: 442px; flex: 1; padding: 10px;">
+        </div>
+        <div id="messageCreator" style="display: flex; padding: 10px; gap: 10px;">
+            <label for="messageInputField"></label><input id="messageInputField" placeholder="Type a message..." style="height: 100px; flex: 1;">
+            <button id="sendButton" onclick="sendPrivateMessage()">Send</button>
+        </div>
+    </div>
+</div>
 
-    <ul id="messages"></ul>
+<script th:inline="javascript">
+    let existingMessages = /*[[${existingMessages}]]*/ [];
+    let username = /*[[${username}]]*/;
+    let chatWith = /*[[${chatWith}]]*/;
+    let stompClient = null;
 
-    <script>
-        let stompClient = null;
+    function exitChat() {
+        document.getElementById('messagesContainer').innerHTML = ''
+        window.location.href = "/home?username="+username;
+    }
 
-        function connect() {
-            const username=document.getElementById("username").value;
-            const socket = new SockJS("/chat");
-            stompClient = Stomp.over(socket);
+    function openChat(element) {
+        window.location.href = '/home?chatWith=' + element.value + '&username=' + username;
+    }
 
-            stompClient.connect({ login: username }, function (frame) {
-                console.log('Connected: ' + frame);
+    function connect() {
+        const username = document.getElementById('you').textContent;
+        if (!username) {
+            console.error('Username not found');
+            return;
+        }
 
-                stompClient.subscribe('/topic/public', function (message) {
-                    showMessageInHtml('Public: ' + message.body);
-                });
+        const socket = new SockJS('/chat');
+        stompClient = Stomp.over(socket);
 
-                stompClient.subscribe('/user/queue/private', function (message) {
-                    showMessageInHtml('Private: ' + message.body);
-                });
+        stompClient.connect({ login: username }, frame => {
+            console.log('Connected: ' + frame);
+
+            stompClient.subscribe('/topic/read', message => {
+            });
+
+            stompClient.subscribe('/topic/user', message => {
+            });
+
+            stompClient.subscribe('/user/queue/private', message => {
+                const { sender, receiver, content, sentAt } = JSON.parse(message.body);
+                showMessageInHtml(sender, receiver, content, sentAt);
+            });
+        }, error => {
+            console.error('Connection error:', error);
+        });
+
+        if(chatWith != null) {
+            existingMessages.forEach(message => showMessageInHtml(message.sender, message.receiver, message.content, message.sentAt));
+        }
+    }
+
+    function sendPrivateMessage() {
+        const messageInput = document.getElementById('messageInputField');
+        const message = messageInput.value.trim();
+        const receiver = new URLSearchParams(window.location.search).get('chatWith');
+        const sender = document.getElementById('you').textContent;
+
+        if (stompClient && message && receiver && sender) {
+            stompClient.send('/app/private', {}, JSON.stringify({ sender: sender, receiver: receiver, content: message, sentAt: new Date(Date.now()) }));
+            showMessageInHtml(sender, receiver, message, new Date(Date.now()));
+            messageInput.value = '';
+        }
+    }
+
+    function showMessageInHtml(sender, receiver, message, sentAt) {
+        const messagesContainer = document.getElementById('messagesContainer');
+
+        const messageLine = document.createElement('div');
+        messageLine.style.cssText = 'display: flex; align-items: center'
+
+        const messageContent = document.createElement('div');
+        messageContent.style.cssText = 'display: flex; flex-direction: column; border: 1px solid black; border-radius: 10px; padding: 10px;';
+
+        const messageSender = document.createElement('label');
+        messageSender.textContent = `${sender}`;
+
+        const messageText = document.createElement('label');
+        messageText.style.cssText = 'padding: 10px'
+        messageText.textContent = `${message}`;
+
+        const messageTime = document.createElement('label');
+        messageTime.textContent = `${new Date(sentAt).toLocaleString()}`;
+
+        messageContent.appendChild(messageSender);
+        messageContent.appendChild(messageText);
+        messageLine.appendChild(messageContent);
+        messageLine.appendChild(messageTime);
+
+        messagesContainer.appendChild(messageLine);
+
+        messageLine.scrollIntoView({ behavior: "smooth" });
+
+        console.log(`Получены значения для вывода: ${sender}, ${receiver}, ${message}, ${sentAt}`);
+    }
+
+
+    function disconnect() {
+        if (stompClient) {
+            stompClient.disconnect(() => {
+                console.log('Disconnected');
             });
         }
+    }
 
-        function sendPublicMessage(){
-            const publicMessage = document.getElementById('publicMessage').value;
-            stompClient.send("/app/public", {}, JSON.stringify(publicMessage));
-        }
-
-        function sendPrivateMessage(){
-            const privateMessage = document.getElementById('privateMessage').value;
-            const receiver = document.getElementById('receiver').value;
-            stompClient.send("/app/private", {}, JSON.stringify({ to: receiver, content: privateMessage }))
-        }
-
-        function showMessageInHtml(message) {
-            const li = document.createElement('li');
-            li.textContent = message;
-            document.getElementById('messages').appendChild(li);
-        }
-    </script>
+    window.onload = connect;
+    window.onbeforeunload = disconnect;
+</script>
 </body>
 </html>

@@ -1,29 +1,24 @@
 package com.github.memento_mori.web_chat.controller;
 
-import com.github.memento_mori.web_chat.Message;
+import com.github.memento_mori.web_chat.StompMessage;
+import com.github.memento_mori.web_chat.service.MessageService;
+import lombok.AllArgsConstructor;
 import org.springframework.messaging.handler.annotation.MessageMapping;
-import org.springframework.messaging.handler.annotation.SendTo;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Controller;
 
 @Controller
+@AllArgsConstructor
 public class ChatController {
-    private final SimpMessagingTemplate messagingTemplate;
 
-    public ChatController(SimpMessagingTemplate messagingTemplate) {
-        this.messagingTemplate = messagingTemplate;
-    }
-
-    @MessageMapping("/public")
-    @SendTo("/topic/public")
-    public String sendPublicMessage(String message) {
-        System.out.println("Received public message: " + message);
-        return message;
-    }
+    private final MessageService messageService;
 
     @MessageMapping("/private")
-    public void sendPrivateMessage(Message message) {
-        System.out.println("Received private message to " + message.getTo() + ": " + message.getContent());
-        messagingTemplate.convertAndSendToUser(message.getTo(), "/queue/private", message.getContent());
+    public void sendPrivateMessage(StompMessage message) {
+        try {
+            System.out.println("Получено сообщение: " + message);
+            messageService.sendPrivateMessage(message);
+        } catch (Exception e) {
+            System.err.println("Ошибка при доставке сообщений для " + message.getReceiver() + ": " + e.getMessage());
+        }
     }
 }

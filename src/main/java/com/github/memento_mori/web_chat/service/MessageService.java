@@ -2,8 +2,10 @@ package com.github.memento_mori.web_chat.service;
 
 import com.github.memento_mori.web_chat.StompMessage;
 import com.github.memento_mori.web_chat.model.Message;
+import com.github.memento_mori.web_chat.model.User;
 import com.github.memento_mori.web_chat.repository.MessageRepository;
 import com.github.memento_mori.web_chat.repository.UserRepository;
+import jakarta.persistence.criteria.CriteriaBuilder;
 import lombok.AllArgsConstructor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
@@ -11,10 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 @Service
 @AllArgsConstructor
@@ -24,8 +23,8 @@ public class MessageService {
     private SimpUserRegistry userRegistry;
     private MessageRepository messageRepository;
     private UserRepository userRepository;
+    private UserService userService;
 
-    @Transactional
     public void sendPrivateMessage(StompMessage stompMessage) {
         Message messageToSend = new Message(
                 (userRepository.findByUsername(stompMessage.getSender()).orElseThrow(() ->
@@ -42,7 +41,10 @@ public class MessageService {
             messagingTemplate.convertAndSendToUser(stompMessage.getReceiver(), "/queue/private", stompMessage);
         }
         messageRepository.save(messageToSend);
+        System.out.println("We got this in MessageService");
     }
+
+
 
 //    public String dateToString(OffsetDateTime dateTime) {
 //        return dateTime.getDayOfMonth() + " " +
@@ -61,11 +63,11 @@ public class MessageService {
         List<StompMessage> stompMessages = new ArrayList<>();
         for (Message message : messages) {
             stompMessages.add(new StompMessage(
-                    userRepository.findById(message.getReceiverId()).orElseThrow(() ->
-                            new IllegalArgumentException("Получатель с id " + message.getReceiverId() + " не найден")
-                    ).getUsername(),
                     userRepository.findById(message.getSenderId()).orElseThrow(() ->
                             new IllegalArgumentException("Получатель с id " + message.getSenderId() + " не найден")
+                    ).getUsername(),
+                    userRepository.findById(message.getReceiverId()).orElseThrow(() ->
+                            new IllegalArgumentException("Получатель с id " + message.getReceiverId() + " не найден")
                     ).getUsername(),
                     message.getMessage(),
                     message.getSentAt()
@@ -81,12 +83,33 @@ public class MessageService {
         Long lastUserId = (userRepository.findByUsername(lastUsername).orElseThrow(() ->
                 new IllegalArgumentException("Получатель " + lastUsername + " не найден")
         )).getId();
-        return messageRepository.findBySenderIdAndReceiverIdAndStatusOrSenderIdAndReceiverIdAndStatusOrSenderIdAndReceiverIdAndStatusOrSenderIdAndReceiverIdAndStatusOrderBySentAtAsc(
-                firstUserId, lastUserId, Message.STATUS_2,
-                lastUserId, firstUserId, Message.STATUS_2,
-                firstUserId, lastUserId, Message.STATUS_1,
-                lastUserId, firstUserId, Message.STATUS_1
+        return messageRepository.findBySenderIdAndReceiverIdOrSenderIdAndReceiverIdOrderBySentAtAsc(
+                firstUserId, lastUserId,
+                lastUserId, firstUserId
         );
+    }
+
+    public Map<String, Integer> getNumberOfUnreadMessages(String receiver) {
+        Map<String, Integer> userNumbers = new HashMap<>();
+        User currentUser = userRepository.findByUsername(receiver).orElseThrow(() ->
+                new IllegalArgumentException("Пользователь с именем " + receiver + " не найден!"));
+        List<Message> messages = messageRepository.findAllBySenderIdAndStatusAndStatusOrReceiverIdAndStatusAndStatus(
+                currentUser.getId(),
+                Message.STATUS_0, Message.STATUS_1,
+                currentUser.getId(),
+                Message.STATUS_0, Message.STATUS_1
+        );
+        List<User> users = userService.getOtherUsers(receiver);
+        for (User user : users) {
+            Integer numberOfUnreadMessages = 0;
+            for(Message message : messages) {
+                if(message.getSenderId().equals(user.getId())) {
+                    numberOfUnreadMessages++;
+                }
+            }
+            userNumbers.put(user.getUsername(), numberOfUnreadMessages);
+        }
+        return userNumbers;
     }
 
     public List<String> getCurrentUserChats(String username) {

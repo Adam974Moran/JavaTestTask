@@ -8,8 +8,9 @@ import java.util.List;
 
 @Repository
 public interface MessageRepository extends JpaRepository<Message, Long> {
-    List<Message> findBySenderIdAndReceiverIdAndStatusOrSenderIdAndReceiverIdAndStatusOrSenderIdAndReceiverIdAndStatusOrSenderIdAndReceiverIdAndStatusOrderBySentAtAsc(Long senderId, Long receiverId, String status, Long senderId2, Long receiverId2, String status2, Long senderId3, Long receiverId3, String status3, Long senderId4, Long receiverId4, String status4);
+    List<Message> findBySenderIdAndReceiverIdOrSenderIdAndReceiverIdOrderBySentAtAsc(Long senderId, Long receiverId, Long senderId2, Long receiverId2);
     List<Message> findByReceiverIdAndStatusOrderBySentAtAsc(Long receiverId, String status);
     List<Message> findBySenderIdAndReceiverIdAndStatusOrderBySentAtAsc(Long senderId, Long receiverId, String status);
     List<Message> findAllBySenderIdOrReceiverIdAfterOrderBySentAtDesc(Long senderId, Long senderId1);
+    List<Message> findAllBySenderIdAndStatusAndStatusOrReceiverIdAndStatusAndStatus(Long senderId, String status, String status2, Long receiverId, String status3, String status4);
 }

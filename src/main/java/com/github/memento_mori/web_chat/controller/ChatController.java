@@ -14,6 +14,8 @@ public class ChatController {
 
     @MessageMapping("/private")
     public void sendPrivateMessage(StompMessage message) {
+
+        System.out.println("We got this in ChatController");
         try {
             System.out.println("Получено сообщение: " + message);
             messageService.sendPrivateMessage(message);

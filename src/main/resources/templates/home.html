@@ -26,7 +26,10 @@
 </head>
 <body>
 <div id="topPanel" style="padding: 10px;">
-    <p>Вы: <span id="you" th:text="${username}"></span></p>
+    <label>Вы: <span id="you" th:text="${username}"></span></label>
+    <form th:action="@{/logout}" method="post">
+        <button type="submit">Logout</button>
+    </form>
     <hr>
     <label for="userSelect">Выберите пользователя:</label>
     <select id="userSelect" name="selectedUser" onchange="openChat(this)">
@@ -85,7 +88,9 @@
 
             stompClient.subscribe('/user/queue/private', message => {
                 const { sender, receiver, content, sentAt } = JSON.parse(message.body);
-                showMessageInHtml(sender, receiver, content, sentAt);
+                if(chatWith === sender) {
+                    showMessageInHtml(sender, receiver, content, sentAt);
+                }
             });
         }, error => {
             console.error('Connection error:', error);

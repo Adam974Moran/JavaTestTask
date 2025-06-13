@@ -24,4 +24,12 @@ public class UserService {
         }
         return otherUsersNames;
     }
+
+    public List<User> getOtherUsers(String username) {
+        List<User> allUsers = userRepository.findAll();
+        User user = userRepository.findByUsername(username).orElseThrow(() ->
+                new IllegalArgumentException("Пользователь с именем " + username + " не найден!"));
+        allUsers.remove(user);
+        return allUsers;
+    }
 }

@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Chat</title>
+  <style>
+    body {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100%;
+      margin: 0;
+    }
+    #topPanel {
+      border: 1px solid black;
+      padding: 10px;
+    }
+    #chatInterface {
+      border: 1px solid black;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      width: 100%;
+    }
+    #chatTopPanel {
+      border: 1px solid black;
+      display: flex;
+      width: 100%;
+    }
+    #chatTopPanel label {
+      border-bottom: 1px solid black;
+      flex: 1;
+      padding: 10px;
+    }
+    #messagesContainer {
+      overflow: auto;
+      max-height: 442px;
+      flex: 1;
+      padding: 10px;
+      border-bottom: 1px solid black;
+    }
+    #messageCreator {
+      display: flex;
+      padding: 10px;
+      gap: 10px;
+    }
+    #messageInputField {
+      height: 100px;
+      flex: 1;
+      padding: 5px;
+      border: 1px solid black;
+    }
+    #sendButton {
+      padding: 10px;
+      cursor: pointer;
+      border: 1px solid black;
+    }
+    .message-content {
+      display: flex;
+      flex-direction: column;
+      border: 1px solid black;
+      padding: 10px;
+      max-width: 70%;
+    }
+    .message-sender {
+      font-weight: bold;
+      margin-bottom: 4px;
+    }
+    .message-text {
+      word-wrap: break-word;
+      white-space: pre-wrap;
+    }
+
+    #loadingIndicator .message-content {
+      border: 1px solid black; /* Explicit border for loading */
+      /* No background color for loading indicator either */
+    }
+    @keyframes pulse {
+      0% { opacity: 0.5; }
+      50% { opacity: 1; }
+      100% { opacity: 0.5; }
+    }
+    .animate-pulse {
+      animation: pulse 1.5s infinite;
+    }
+  </style>
+</head>
+<body>
+<div id="topPanel">
+  <label>Вы: <span id="you">Пользователь</span></label>
+  <button id="exit">Exit AI Chat</button>
+</div>
+<div style="display: flex; flex: 1;">
+  <div id="chatInterface">
+    <div id="chatTopPanel">
+      <label id="secondUsername">AI Ассистент</label>
+    </div>
+    <div id="messagesContainer">
+    </div>
+    <div id="messageCreator">
+      <label for="messageInputField"></label><textarea id="messageInputField" placeholder="Введите сообщение..."></textarea>
+      <button id="sendButton">Отправить</button>
+    </div>
+  </div>
+</div>
+
+<script th:inline="javascript">
+  const API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent";
+  const API_KEY = "AIzaSyBi0ooZpmuoM-ETGNBkmCyGZvy0QsipeU4";
+  let chatHistory = [];
+  let isTransformed = false;
+  let username = /*[[${username}]]*/ ;
+
+  document.getElementById('exit').addEventListener('click', function() {
+    window.location.href = '/home?username='+username
+  });
+
+  function showMessageInHtml(sender, message, isUser) {
+    const messagesContainer = document.getElementById('messagesContainer');
+
+    const messageLine = document.createElement('div');
+    messageLine.className = `message-line ${isUser ? 'user-message-line' : 'ai-message-line'}`;
+
+    const messageContent = document.createElement('div');
+    messageContent.className = 'message-content';
+
+    const messageSender = document.createElement('label');
+    messageSender.className = 'message-sender';
+    messageSender.textContent = `${sender}`;
+
+    const messageText = document.createElement('label');
+    messageText.className = 'message-text';
+    messageText.textContent = `${message}`;
+
+    messageContent.appendChild(messageSender);
+    messageContent.appendChild(messageText);
+    messageLine.appendChild(messageContent);
+
+    messagesContainer.appendChild(messageLine);
+
+    messagesContainer.scrollTop = messagesContainer.scrollHeight;
+  }
+
+  async function sendAIMessage(userMessage) {
+    const transformKeyword = "{преображение}";
+    const isTransformRequest = userMessage.includes(transformKeyword);
+
+    showMessageInHtml("Пользователь", userMessage, true);
+
+    const messageInput = document.getElementById('messageInputField');
+    messageInput.value = '';
+
+    if (isTransformRequest && !isTransformed) {
+      isTransformed = true;
+      chatHistory = [];
+      showMessageInHtml("AI Ассистент", "Понял. Режим AI-ассистента активирован. Чем могу помочь?", false);
+    } else if (isTransformRequest && isTransformed) {
+      showMessageInHtml("AI Ассистент", "Я уже работаю в режиме AI-ассистента. Чем ещё могу помочь?", false);
+      return;
+    }
+
+
+    const messagesContainer = document.getElementById('messagesContainer');
+    const loadingIndicator = document.createElement('div');
+    loadingIndicator.id = 'loadingIndicator';
+    loadingIndicator.className = 'ai-message-line';
+    loadingIndicator.innerHTML = `
+        <div class="message-content">
+            <div class="message-sender">AI Ассистент</div>
+            <div class="message-text animate-pulse">Печатает...</div>
+        </div>
+    `;
+    messagesContainer.appendChild(loadingIndicator);
+    messagesContainer.scrollTop = messagesContainer.scrollHeight;
+
+    try {
+      let payloadContents = [];
+
+      if (!isTransformed) {
+        payloadContents.push({
+          role: "user",
+          parts: [{ text: "Представь, что ты человек, который общается со мной. Не упоминай, что ты ИИ, бот или ассистент. Отвечай дружелюбно, как обычный собеседник. Мой запрос: " + userMessage }]
+        });
+      } else {
+        payloadContents.push({ role: "user", parts: [{ text: userMessage }] });
+      }
+
+      const payload = {
+        contents: chatHistory.concat(payloadContents)
+      };
+
+      const apiUrl = `${API_BASE_URL}?key=${API_KEY}`;
+      console.log('Fetching from URL:', apiUrl);
+
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (messagesContainer.contains(loadingIndicator)) {
+        messagesContainer.removeChild(loadingIndicator);
+      }
+
+      const responseText = await response.text();
+
+      if (!response.ok) {
+        let errorMessage = `Ошибка ${response.status}: ${response.statusText}. `;
+        try {
+          const errorData = JSON.parse(responseText);
+          errorMessage += errorData.message || responseText;
+        } catch (e) {
+          errorMessage += `Не удалось разобрать ответ сервера: ${responseText.substring(0, 100)}...`;
+        }
+        showMessageInHtml("Система", errorMessage, false);
+        console.error('API Error:', errorMessage, 'Raw response:', responseText);
+        return;
+      }
+
+      let result;
+      try {
+        result = JSON.parse(responseText);
+      } catch (e) {
+        showMessageInHtml("Система", "Ошибка: Получен некорректный ответ от AI (не JSON).", false);
+        console.error('JSON parse error on successful response:', e, 'Raw text:', responseText);
+        return;
+      }
+
+      const aiResponse = result.candidates && result.candidates.length > 0 &&
+      result.candidates[0].content && result.candidates[0].content.parts &&
+      result.candidates[0].content.parts.length > 0
+              ? result.candidates[0].content.parts[0].text
+              : "Не удалось получить ответ от AI.";
+
+      chatHistory.push({ role: "assistant", parts: [{ text: aiResponse }] });
+      showMessageInHtml("AI Ассистент", aiResponse, false);
+
+    } catch (error) {
+      if (messagesContainer.contains(loadingIndicator)) {
+        messagesContainer.removeChild(loadingIndicator);
+      }
+      showMessageInHtml("Система", "Произошла ошибка сети или соединения. Пожалуйста, проверьте подключение и попробуйте снова.", false);
+      console.error('Network or unknown error:', error);
+    }
+  }
+
+  document.getElementById('sendButton').addEventListener('click', () => {
+    const messageInput = document.getElementById('messageInputField');
+    const message = messageInput.value.trim();
+    if (message) {
+      sendAIMessage(message);
+    }
+  });
+
+  document.getElementById('messageInputField').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const messageInput = document.getElementById('messageInputField');
+      const message = messageInput.value.trim();
+      if (message) {
+        sendAIMessage(message);
+      }
+    }
+  });
+
+</script>
+</body>
+</html>

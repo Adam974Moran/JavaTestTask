@@ -30,6 +30,7 @@
     <form th:action="@{/logout}" method="post">
         <button type="submit">Logout</button>
     </form>
+    <button id="aiChat">AI Chat</button>
     <hr>
     <label for="userSelect">Выберите пользователя:</label>
     <select id="userSelect" name="selectedUser" onchange="openChat(this)">
@@ -54,9 +55,19 @@
 
 <script th:inline="javascript">
     let existingMessages = /*[[${existingMessages}]]*/ [];
-    let username = /*[[${username}]]*/;
-    let chatWith = /*[[${chatWith}]]*/;
+    let username = /*[[${username}]]*/
+    let chatWith = /*[[${chatWith}]]*/
     let stompClient = null;
+
+    document.getElementById('aiChat').addEventListener('click', function() {
+        window.location.href = '/ai_chat?username='+username;
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            sendPrivateMessage();
+        }
+    });
 
     function exitChat() {
         document.getElementById('messagesContainer').innerHTML = ''

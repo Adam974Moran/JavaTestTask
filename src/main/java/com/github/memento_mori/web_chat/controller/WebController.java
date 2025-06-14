@@ -56,4 +56,10 @@ public class WebController {
         }
         return "home";
     }
+
+    @GetMapping("/ai_chat")
+    public String openAiChat(@RequestParam(name = "username") String username, Model model) {
+        model.addAttribute("username", username);
+        return "aiChat";
+    }
 }
